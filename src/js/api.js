@@ -106,48 +106,31 @@ export async function getCachedDataFromSupabase(forceRefresh = false) {
   try {
     const client = await getSupabaseClient();
 
-    const [ouResponse, smpidResponse, delimaResponse] = await Promise.all([
+    const [ouResponse, delimaResponse] = await Promise.all([
       client
         .from("gadmin_senarai_ou")
         .select("org_unit_path")
         .order("org_unit_path", { ascending: true }),
       client
         .schema("delima_data")
-        .from("smpid_sekolah_data")
-        .select("kod_sekolah, nama_sekolah"),
-      client
-        .schema("delima_data")
         .from("delima_data_sekolah")
-        .select("kod_sekolah, kod_ou")
+        .select("kod_sekolah, nama_sekolah, kod_ou")
     ]);
 
     if (ouResponse.error) {
       throw new Error("Gagal menarik data OU: " + ouResponse.error.message);
     }
-    if (smpidResponse.error) {
-      throw new Error("Gagal menarik data SMPID: " + smpidResponse.error.message);
-    }
     if (delimaResponse.error) {
       throw new Error("Gagal menarik data DELIMA: " + delimaResponse.error.message);
-    }
-
-    const smpidNameMap = {};
-    if (smpidResponse.data) {
-      smpidResponse.data.forEach((school) => {
-        if (school.kod_sekolah) {
-          smpidNameMap[school.kod_sekolah.trim()] = school.nama_sekolah;
-        }
-      });
     }
 
     const constructedKodList = [];
     if (delimaResponse.data) {
       delimaResponse.data.forEach((item) => {
         if (item.kod_sekolah && item.kod_ou) {
-          const kodSek = item.kod_sekolah.trim();
           constructedKodList.push({
-            kod_sekolah: kodSek,
-            nama_sekolah: smpidNameMap[kodSek] || "NAMA SEKOLAH TIDAK DIJUMPAI",
+            kod_sekolah: item.kod_sekolah.trim(),
+            nama_sekolah: (item.nama_sekolah || "NAMA SEKOLAH TIDAK DIJUMPAI").trim(),
             kod_ou: item.kod_ou.trim()
           });
         }
