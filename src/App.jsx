@@ -59,12 +59,7 @@ function getStoredTheme() {
   return null;
 }
 
-function getSystemTheme() {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return "light";
-  }
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
+
 
 function applyThemeClass(theme) {
   const root = document.documentElement;
@@ -152,8 +147,8 @@ function formatSyncTime(timestamp) {
 export default function App() {
   const { showToast } = useToast();
 
-  const [themePreference, setThemePreference] = useState(() => getStoredTheme());
-  const [resolvedTheme, setResolvedTheme] = useState(() => getStoredTheme() || getSystemTheme());
+  const [themePreference, setThemePreference] = useState(() => getStoredTheme() || "light");
+  const [resolvedTheme, setResolvedTheme] = useState(() => getStoredTheme() || "light");
 
   const [status, setStatus] = useState({
     text: "Memuatkan...",
@@ -222,27 +217,9 @@ export default function App() {
   const statusColorClass = STATUS_CLASS_MAP[status.tone] || STATUS_CLASS_MAP.loading;
 
   useEffect(() => {
-    const nextTheme = themePreference || getSystemTheme();
+    const nextTheme = themePreference === "dark" ? "dark" : "light";
     setResolvedTheme(nextTheme);
     applyThemeClass(nextTheme);
-  }, [themePreference]);
-
-  useEffect(() => {
-    if (themePreference || typeof window.matchMedia !== "function") {
-      return undefined;
-    }
-
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    const handleChange = (event) => {
-      const nextTheme = event.matches ? "dark" : "light";
-      setResolvedTheme(nextTheme);
-      applyThemeClass(nextTheme);
-    };
-
-    mediaQuery.addEventListener("change", handleChange);
-    return () => {
-      mediaQuery.removeEventListener("change", handleChange);
-    };
   }, [themePreference]);
 
   useEffect(() => {

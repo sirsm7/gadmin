@@ -8,22 +8,12 @@ import App from "./App.jsx";
 const THEME_STORAGE_KEY = "gadmin_theme";
 
 function resolveInitialTheme() {
-  let saved = null;
   try {
-    saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return saved === "dark" ? "dark" : "light";
   } catch {
-    saved = null;
+    return "light";
   }
-
-  if (saved === "light" || saved === "dark") {
-    return saved;
-  }
-
-  if (typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-    return "dark";
-  }
-
-  return "light";
 }
 
 function applyInitialTheme() {

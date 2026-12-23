@@ -38,25 +38,7 @@
   --scrollbar-thumb-hover: #94a3b8;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not(.light) {
-    color-scheme: dark;
-    --surface: #020617;
-    --surface-elevated: #0f172a;
-    --surface-muted: #1e293b;
-    --ink: #f8fafc;
-    --ink-muted: #94a3b8;
-    --line: #334155;
-    --accent: #60a5fa;
-    --accent-hover: #93c5fd;
-    --danger: #fb7185;
-    --success: #34d399;
-    --warning: #fbbf24;
-    --scrollbar-track: #0f172a;
-    --scrollbar-thumb: #334155;
-    --scrollbar-thumb-hover: #475569;
-  }
-}
+
 
 :root.dark {
   color-scheme: dark;
