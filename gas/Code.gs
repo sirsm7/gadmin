@@ -4,11 +4,6 @@ const SENDER_NAME = SCRIPT_PROPS.getProperty("SENDER_NAME") || "Sistem Direktori
 const SCHOOL_DOMAIN = SCRIPT_PROPS.getProperty("SCHOOL_DOMAIN") || "@moe-dl.edu.my";
 const NO_REPLY_EMAIL = SCRIPT_PROPS.getProperty("NO_REPLY_EMAIL") || "no-reply@moe-dl.edu.my";
 
-function doOptions(e) {
-  return ContentService.createTextOutput("")
-    .setMimeType(ContentService.MimeType.TEXT);
-}
-
 function doPost(e) {
   try {
     if (!e || !e.postData || !e.postData.contents) {
@@ -16,15 +11,23 @@ function doPost(e) {
     }
 
     const payload = JSON.parse(e.postData.contents);
-    const action = payload.action;
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new Error("Format payload JSON tidak sah.");
+    }
+
+    const action = typeof payload.action === "string" ? payload.action.trim() : "";
 
     let result;
 
     switch (action) {
-      case "transfer":
-        const schoolDict = payload.schoolDict || {};
+      case "transfer": {
+        const schoolDict =
+          payload.schoolDict && typeof payload.schoolDict === "object" && !Array.isArray(payload.schoolDict)
+            ? payload.schoolDict
+            : {};
         result = processTransfer(payload.targetOU, payload.emails, schoolDict);
         break;
+      }
       case "unsuspend":
         result = processUnsuspend(payload.emails);
         break;
@@ -40,9 +43,10 @@ function doPost(e) {
       data: result
     });
   } catch (error) {
+    const errorMessage = error && error.message ? String(error.message) : String(error);
     return buildResponse({
       status: "error",
-      message: error.message
+      message: errorMessage
     });
   }
 }
@@ -53,8 +57,10 @@ function buildResponse(data) {
 }
 
 function processTransfer(targetOU, emails, schoolDict) {
-  if (!targetOU || targetOU.trim() === "") {
-    throw new Error("Laluan OU (Target OU) wajib diisi.");
+  const normalizedTargetOU = typeof targetOU === "string" ? targetOU.trim() : "";
+
+  if (normalizedTargetOU === "" || !normalizedTargetOU.startsWith("/")) {
+    throw new Error("Laluan OU (Target OU) yang sah wajib diisi.");
   }
 
   if (!emails || !Array.isArray(emails) || emails.length === 0) {
@@ -72,11 +78,16 @@ function processTransfer(targetOU, emails, schoolDict) {
   const transferOutBatches = {};
   const transferInBatches = {};
 
-  const isTargetOff = targetOU === OFF_OU_PATH;
-  const targetCode = extractSchoolCode(targetOU);
+  const normalizedOffOU = typeof OFF_OU_PATH === "string" ? OFF_OU_PATH.trim() : "";
+  const isTargetOff = normalizedTargetOU === normalizedOffOU;
+  const targetCode = extractSchoolCode(normalizedTargetOU);
 
   for (let i = 0; i < emails.length; i++) {
-    const email = emails[i].toString().trim();
+    if (emails[i] === null || emails[i] === undefined) {
+      continue;
+    }
+
+    const email = String(emails[i]).trim().toLowerCase();
 
     if (email === "") {
       continue;
@@ -93,7 +104,7 @@ function processTransfer(targetOU, emails, schoolDict) {
       }
 
       const userUpdatePayload = {
-        orgUnitPath: targetOU
+        orgUnitPath: normalizedTargetOU
       };
 
       AdminDirectory.Users.update(userUpdatePayload, email);
@@ -123,14 +134,14 @@ function processTransfer(targetOU, emails, schoolDict) {
       executionResults.logs.push({
         email: email,
         status: "Berjaya",
-        reason: "Dipindahkan ke " + targetOU
+        reason: "Dipindahkan ke " + normalizedTargetOU
       });
     } catch (error) {
       executionResults.errorCount++;
       executionResults.logs.push({
         email: email,
         status: "Gagal",
-        reason: error.message
+        reason: error && error.message ? String(error.message) : String(error)
       });
     }
   }
@@ -154,7 +165,11 @@ function processUnsuspend(emails) {
   };
 
   for (let i = 0; i < emails.length; i++) {
-    const email = emails[i].toString().trim();
+    if (emails[i] === null || emails[i] === undefined) {
+      continue;
+    }
+
+    const email = String(emails[i]).trim().toLowerCase();
 
     if (email === "") {
       continue;
@@ -178,7 +193,7 @@ function processUnsuspend(emails) {
       executionResults.logs.push({
         email: email,
         status: "Gagal",
-        reason: error.message
+        reason: error && error.message ? String(error.message) : String(error)
       });
     }
   }
@@ -222,7 +237,10 @@ function extractSchoolCode(path) {
 }
 
 function getSchoolName(code, schoolDict) {
-  return (schoolDict && schoolDict[code]) ? schoolDict[code] : ("KOD SEKOLAH: " + code);
+  if (schoolDict && typeof schoolDict === "object" && Object.prototype.hasOwnProperty.call(schoolDict, code) && schoolDict[code]) {
+    return String(schoolDict[code]);
+  }
+  return "KOD SEKOLAH: " + String(code);
 }
 
 function sendBatchNotifications(offBatches, outBatches, inBatches, schoolDict) {
@@ -299,31 +317,41 @@ function sendEmailSafe(recipient, subject, htmlBody, senderName) {
     });
     return { success: true, recipient: recipient };
   } catch (error) {
-    return { success: false, recipient: recipient, error: error.message };
+    const errorMessage = error && error.message ? String(error.message) : String(error);
+    return { success: false, recipient: recipient, error: errorMessage };
   }
+}
+
+function escapeHtml(value) {
+  return String(value === null || value === undefined ? "" : value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function generateEmailHeader(title, description) {
   return '<div style="font-family: Arial, sans-serif; color: #334155; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">' +
     '<div style="background-color: #1d4ed8; padding: 20px; text-align: center;">' +
-    '<h2 style="color: #ffffff; margin: 0; font-size: 20px;">' + title + '</h2>' +
+    '<h2 style="color: #ffffff; margin: 0; font-size: 20px;">' + escapeHtml(title) + '</h2>' +
     '</div>' +
     '<div style="padding: 20px;">' +
-    '<p style="font-size: 14px; line-height: 1.6; margin-bottom: 20px;">Salam sejahtera,<br><br>' + description + '</p>';
+    '<p style="font-size: 14px; line-height: 1.6; margin-bottom: 20px;">Salam sejahtera,<br><br>' + escapeHtml(description) + '</p>';
 }
 
 function generateEmailTable(headers, rows) {
   let table = '<table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 13px;"><thead><tr>';
 
   headers.forEach(header => {
-    table += '<th style="background-color: #f8fafc; border: 1px solid #cbd5e1; padding: 10px; text-align: left; color: #475569;">' + header + '</th>';
+    table += '<th style="background-color: #f8fafc; border: 1px solid #cbd5e1; padding: 10px; text-align: left; color: #475569;">' + escapeHtml(header) + '</th>';
   });
   table += '</tr></thead><tbody>';
 
   rows.forEach(row => {
     table += '<tr>';
     row.forEach(cell => {
-      table += '<td style="border: 1px solid #cbd5e1; padding: 10px; color: #1e293b;">' + cell + '</td>';
+      table += '<td style="border: 1px solid #cbd5e1; padding: 10px; color: #1e293b;">' + escapeHtml(cell) + '</td>';
     });
     table += '</tr>';
   });
